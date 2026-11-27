@@ -1,0 +1,8 @@
+{
+  "name": "Remix IHM SOLUTIONS",
+  "description": "Services à domicile et pour entreprises à Kouba, Alger : aménagement, plomberie, électricité, transport, santé, nettoyage, sécurité, construction et événementiel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

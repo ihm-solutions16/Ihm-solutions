@@ -1,0 +1,481 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'djadjahosseyn@gmail.com';
+    }
+
+    function isActiveWorker() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/workers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/workers/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isValidServiceId(serviceId) {
+      return serviceId is string
+        && serviceId in [
+          'interior',
+          'plumbing',
+          'electricity',
+          'transport',
+          'cleaning',
+          'security',
+          'construction',
+          'events'
+        ];
+    }
+
+    function isValidUrgency(urgency) {
+      return urgency is string && urgency in ['urgent', '24h', 'scheduled'];
+    }
+
+    function isValidClientType(clientType) {
+      return clientType is string && clientType in ['individual', 'business'];
+    }
+
+    function isValidStatus(status) {
+      return status is string && status in ['received', 'assigned', 'completed'];
+    }
+
+    function isValidServiceRequest(data, refId) {
+      return data.keys().hasAll([
+          'ref',
+          'fullName',
+          'phone',
+          'email',
+          'clientType',
+          'serviceId',
+          'commune',
+          'urgency',
+          'details',
+          'status',
+          'claimedByWorkerUid',
+          'claimedByWorkerName',
+          'claimedByWorkerPhone',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ref',
+          'fullName',
+          'phone',
+          'email',
+          'clientType',
+          'serviceId',
+          'commune',
+          'urgency',
+          'details',
+          'status',
+          'claimedByWorkerUid',
+          'claimedByWorkerName',
+          'claimedByWorkerPhone',
+          'claimedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ref is string && data.ref == refId
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.phone is string && data.phone.size() >= 9 && data.phone.size() <= 32
+        && data.email is string && data.email.size() <= 120
+        && isValidClientType(data.clientType)
+        && isValidServiceId(data.serviceId)
+        && data.commune is string && data.commune.size() >= 1 && data.commune.size() <= 100
+        && isValidUrgency(data.urgency)
+        && data.details is string && data.details.size() >= 6 && data.details.size() <= 1000
+        && isValidStatus(data.status)
+        && data.claimedByWorkerUid is string && data.claimedByWorkerUid.size() <= 128
+        && data.claimedByWorkerName is string && data.claimedByWorkerName.size() <= 100
+        && data.claimedByWorkerPhone is string && data.claimedByWorkerPhone.size() <= 32
+        && (!('claimedAt' in data) || data.claimedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRequestStatus(data, refId) {
+      return data.keys().hasAll([
+          'ref',
+          'serviceId',
+          'commune',
+          'urgency',
+          'clientType',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ref',
+          'serviceId',
+          'commune',
+          'urgency',
+          'clientType',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ref is string && data.ref == refId
+        && isValidServiceId(data.serviceId)
+        && data.commune is string && data.commune.size() >= 1 && data.commune.size() <= 100
+        && isValidUrgency(data.urgency)
+        && isValidClientType(data.clientType)
+        && isValidStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeadPreview(data, refId) {
+      return data.keys().hasAll([
+          'ref',
+          'serviceId',
+          'commune',
+          'urgency',
+          'clientType',
+          'details',
+          'maskedPhone',
+          'status',
+          'claimedByWorkerUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ref',
+          'serviceId',
+          'commune',
+          'urgency',
+          'clientType',
+          'details',
+          'maskedPhone',
+          'status',
+          'claimedByWorkerUid',
+          'claimedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ref is string && data.ref == refId
+        && isValidServiceId(data.serviceId)
+        && data.commune is string && data.commune.size() >= 1 && data.commune.size() <= 100
+        && isValidUrgency(data.urgency)
+        && isValidClientType(data.clientType)
+        && data.details is string && data.details.size() >= 6 && data.details.size() <= 1000
+        && data.maskedPhone is string && data.maskedPhone.size() >= 4 && data.maskedPhone.size() <= 32
+        && isValidStatus(data.status)
+        && data.claimedByWorkerUid is string && data.claimedByWorkerUid.size() <= 128
+        && (!('claimedAt' in data) || data.claimedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkerProfile(data, workerUid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'fullName',
+          'phone',
+          'tradeId',
+          'commune',
+          'yearsExperience',
+          'bio',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'fullName',
+          'phone',
+          'tradeId',
+          'commune',
+          'yearsExperience',
+          'bio',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == workerUid
+        && data.email is string && data.email.size() <= 120
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.phone is string && data.phone.size() >= 9 && data.phone.size() <= 32
+        && isValidServiceId(data.tradeId)
+        && data.commune is string && data.commune.size() >= 1 && data.commune.size() <= 100
+        && data.yearsExperience is int && data.yearsExperience >= 0 && data.yearsExperience <= 60
+        && data.bio is string && data.bio.size() <= 300
+        && data.status is string && data.status in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'clientName',
+          'serviceId',
+          'rating',
+          'comment',
+          'referenceCode',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'clientName',
+          'serviceId',
+          'rating',
+          'comment',
+          'referenceCode',
+          'createdAt'
+        ])
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80
+        && isValidServiceId(data.serviceId)
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 600
+        && data.referenceCode is string && data.referenceCode.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVisit(data) {
+      return data.keys().hasAll([
+          'path',
+          'lang',
+          'source',
+          'referrerHost',
+          'deviceType',
+          'browser',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'path',
+          'lang',
+          'source',
+          'referrerHost',
+          'deviceType',
+          'browser',
+          'createdAt'
+        ])
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 120
+        && data.lang is string && data.lang in ['ar', 'fr']
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 60
+        && data.referrerHost is string && data.referrerHost.size() <= 120
+        && data.deviceType is string && data.deviceType in ['Android', 'iPhone/iPad', 'Desktop', 'Other']
+        && data.browser is string && data.browser.size() >= 1 && data.browser.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    match /requests/{refId} {
+      allow get: if isValidId(refId)
+        && (isAdmin() || (isVerifiedUser() && existing().claimedByWorkerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.claimedByWorkerUid == request.auth.uid);
+      allow create: if isValidId(refId)
+        && isValidServiceRequest(incoming(), refId)
+        && incoming().status == 'received'
+        && incoming().claimedByWorkerUid == ''
+        && incoming().claimedByWorkerName == ''
+        && incoming().claimedByWorkerPhone == ''
+        && !('claimedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/requestStatus/$(refId))
+        && existsAfter(/databases/$(database)/documents/leadPreviews/$(refId));
+      allow update: if isValidId(refId)
+        && isValidServiceRequest(incoming(), refId)
+        && incoming().ref == existing().ref
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'claimedByWorkerUid',
+              'claimedByWorkerName',
+              'claimedByWorkerPhone',
+              'claimedAt',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            isActiveWorker()
+            && existing().status != 'completed'
+            && existing().claimedByWorkerUid == ''
+            && incoming().claimedByWorkerUid == request.auth.uid
+            && incoming().claimedByWorkerName.size() >= 2
+            && incoming().claimedByWorkerPhone.size() >= 9
+            && incoming().claimedAt == request.time
+            && incoming().status == (existing().status == 'received' ? 'assigned' : existing().status)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'claimedByWorkerUid',
+              'claimedByWorkerName',
+              'claimedByWorkerPhone',
+              'claimedAt',
+              'updatedAt'
+            ])
+            && getAfter(/databases/$(database)/documents/leadPreviews/$(refId)).data.claimedByWorkerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/requestStatus/$(refId)).data.status == incoming().status
+          )
+        );
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    match /requestStatus/{refId} {
+      allow get: if isValidId(refId);
+      allow list: if isAdmin();
+      allow create: if isValidId(refId)
+        && isValidRequestStatus(incoming(), refId)
+        && incoming().status == 'received'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/requests/$(refId));
+      allow update: if isValidId(refId)
+        && isValidRequestStatus(incoming(), refId)
+        && incoming().ref == existing().ref
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          isAdmin()
+          ||
+          (
+            isActiveWorker()
+            && existing().status == 'received'
+            && incoming().status == 'assigned'
+            && getAfter(/databases/$(database)/documents/requests/$(refId)).data.claimedByWorkerUid == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    match /leadPreviews/{refId} {
+      allow get: if isValidId(refId)
+        && (
+          isAdmin()
+          || (isVerifiedUser() && (existing().claimedByWorkerUid == '' || existing().claimedByWorkerUid == request.auth.uid))
+        );
+      allow list: if isAdmin()
+        || (isVerifiedUser() && (resource.data.claimedByWorkerUid == '' || resource.data.claimedByWorkerUid == request.auth.uid));
+      allow create: if isValidId(refId)
+        && isValidLeadPreview(incoming(), refId)
+        && incoming().status == 'received'
+        && incoming().claimedByWorkerUid == ''
+        && !('claimedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/requests/$(refId));
+      allow update: if isValidId(refId)
+        && isValidLeadPreview(incoming(), refId)
+        && incoming().ref == existing().ref
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'claimedByWorkerUid',
+              'claimedAt',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            isActiveWorker()
+            && existing().status != 'completed'
+            && existing().claimedByWorkerUid == ''
+            && incoming().claimedByWorkerUid == request.auth.uid
+            && incoming().claimedAt == request.time
+            && incoming().status == (existing().status == 'received' ? 'assigned' : existing().status)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'claimedByWorkerUid',
+              'claimedAt',
+              'updatedAt'
+            ])
+            && getAfter(/databases/$(database)/documents/requests/$(refId)).data.claimedByWorkerUid == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    match /workers/{workerUid} {
+      allow get: if isValidId(workerUid)
+        && (isAdmin() || (isVerifiedUser() && request.auth.uid == workerUid));
+      allow list: if isAdmin();
+      allow create: if isValidId(workerUid)
+        && isVerifiedUser()
+        && request.auth.uid == workerUid
+        && isValidWorkerProfile(incoming(), workerUid)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(workerUid)
+        && isValidWorkerProfile(incoming(), workerUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          (
+            isVerifiedUser()
+            && request.auth.uid == workerUid
+            && existing().status == 'active'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName',
+              'phone',
+              'tradeId',
+              'commune',
+              'yearsExperience',
+              'bio',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(workerUid) && isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    match /visits/{visitId} {
+      allow get: if isValidId(visitId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(visitId)
+        && isValidVisit(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(visitId) && isAdmin();
+    }
+  }
+}
